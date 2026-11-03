@@ -34,6 +34,10 @@ if TYPE_CHECKING:
         CertificateParticipantWinnerMintedModel,
     )
     from app.models.indexer_state import IndexerStateModel
+    from app.models.competition_embedding import CompetitionEmbeddingModel
+    from app.models.competition_guidebook_embedding import (
+        CompetitionGuidebookEmbeddingModel,
+    )
 
 
 class CompetitionModel(SQLModel, table=True):
@@ -141,5 +145,15 @@ class CompetitionModel(SQLModel, table=True):
     ] = Relationship(back_populates="competition")
     indexer_state: Optional["IndexerStateModel"] = Relationship(
         back_populates="competitions"
+    )
+    competition_embeddings: List["CompetitionEmbeddingModel"] = Relationship(
+        back_populates="competition",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+    )
+    competition_guidebook_embeddings: List[
+        "CompetitionGuidebookEmbeddingModel"
+    ] = Relationship(
+        back_populates="competition",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
     )
 

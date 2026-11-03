@@ -31,6 +31,8 @@ from .certificate_participant_winner_minted import (
 from .submission_project import SubmissionProjectModel
 from .indexer_state import IndexerStateModel
 from .recomendation_team import RecomendationTeamModel
+from .competition_embedding import CompetitionEmbeddingModel
+from .competition_guidebook_embedding import CompetitionGuidebookEmbeddingModel
 
 __all__ = [
     "UserModel",
@@ -64,4 +66,6 @@ __all__ = [
     "SubmissionProjectModel",
     "IndexerStateModel",
     "RecomendationTeamModel",
+    "CompetitionEmbeddingModel",
+    "CompetitionGuidebookEmbeddingModel",
 ]
