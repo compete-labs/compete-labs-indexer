@@ -33,6 +33,7 @@ from .indexer_state import IndexerStateModel
 from .recomendation_team import RecomendationTeamModel
 from .competition_embedding import CompetitionEmbeddingModel
 from .competition_guidebook_embedding import CompetitionGuidebookEmbeddingModel
+from .history_chat import HistoryChatModel
 
 __all__ = [
     "UserModel",
@@ -68,4 +69,5 @@ __all__ = [
     "RecomendationTeamModel",
     "CompetitionEmbeddingModel",
     "CompetitionGuidebookEmbeddingModel",
+    "HistoryChatModel",
 ]

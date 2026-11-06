@@ -29,6 +29,7 @@ if TYPE_CHECKING:
         CertificateParticipantWinnerMintedModel,
     )
     from app.models.participant_winner import ParticipantWinnerModel
+    from app.models.history_chat import HistoryChatModel
 
 
 class UserModel(SQLModel, table=True):
@@ -96,3 +97,4 @@ class UserModel(SQLModel, table=True):
     participant_winners: List["ParticipantWinnerModel"] = Relationship(
         back_populates="user"
     )
+    history_chats: List["HistoryChatModel"] = Relationship(back_populates="user")
