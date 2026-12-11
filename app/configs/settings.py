@@ -18,11 +18,16 @@ class Settings(BaseSettings):
 
     competition_contract: str | None = None
 
-    chain_id: int = 968
+    chain_id: int = 38836
 
-    web3_rpc_url: str = "https://rpc.bohr.life"
+    web3_rpc_url: str = "https://galleon-testnet.igralabs.com:8545"
     web3_poll_interval: int = 5
     web3_start_block: int | None = None
+    web3_log_batch_size: int = Field(
+        default=1000,
+        ge=1,
+        description="Max block range per eth_getLogs call (some RPCs cap the range)",
+    )
 
     stellar_secret_key: str | None = None
     stellar_contract_id: str | None = None

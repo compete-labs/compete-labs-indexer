@@ -85,7 +85,6 @@ class CompetitionDatabases:
         kwargs = {
             "tx_hash": tx_hash,
             "name": "",
-            "category": "",
             "description": "",
             "requirement": "",
             "formation": "",
@@ -113,7 +112,6 @@ class CompetitionDatabases:
         wallet_address: str,
         tx_hash: str,
         name: str,
-        category: str,
         description: str,
         requirement: str,
         registration_window: datetime,
@@ -125,6 +123,8 @@ class CompetitionDatabases:
         certificate_cid: str,
         guidebook_cid: str,
         competition_id: str,
+        category_id: Optional[str] = None,
+        category: Optional[str] = None,
         fee: Optional[int] = None,
         fee_token_address: Optional[str] = None,
         formation: str = "",
@@ -223,13 +223,15 @@ class CompetitionDatabases:
                     res_fallback = await db.exec(stmt_fallback)
                     existing = res_fallback.first()
 
+            resolved_category_id = category_id or category or None
             if existing:
                 if isinstance(existing, (tuple, list)):
                     existing = existing[0]
                 existing.tx_hash = tx_hash
                 existing.user_id = user.id
                 existing.name = name
-                existing.category = category
+                if resolved_category_id is not None:
+                    existing.category_id = resolved_category_id
                 existing.description = description
                 existing.requirement = requirement
                 existing.formation = formation
@@ -261,7 +263,7 @@ class CompetitionDatabases:
                     "tx_hash": tx_hash,
                     "user_id": user.id,
                     "name": name,
-                    "category": category,
+                    "category_id": resolved_category_id,
                     "description": description,
                     "requirement": requirement,
                     "formation": formation,

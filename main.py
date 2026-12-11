@@ -8,10 +8,36 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "app"))
 
 from fastapi import FastAPI
 from app.configs import settings, create_db_and_tables
+from app.configs.database import AsyncSessionLocal
+from app.models.category_competition import CategoryCompetitionModel
 from app.utils.indexer import indexer_service
 from app.utils.ipfs import check_ipfs_health
 
 logger = logging.getLogger(__name__)
+
+INITIAL_CATEGORIES = ["Ideathon"]
+
+
+async def init_category_competition() -> None:
+    """Seed initial competition categories (idempotent)."""
+    try:
+        async with AsyncSessionLocal() as session:
+            from sqlmodel import select
+
+            for title in INITIAL_CATEGORIES:
+                existing = await session.exec(
+                    select(CategoryCompetitionModel).where(
+                        CategoryCompetitionModel.title == title
+                    )
+                )
+                if existing.first() is not None:
+                    logger.info(f"Category '{title}' already exists, skipping.")
+                    continue
+                session.add(CategoryCompetitionModel(title=title))
+                logger.info(f"Created category '{title}'.")
+            await session.commit()
+    except Exception as e:
+        logger.error(f"Failed to initialize competition categories: {e}")
 
 
 def parse_port(value: str | int | None, fallback: int = 8000) -> int:
@@ -60,6 +86,7 @@ async def lifespan(app: FastAPI):
         )
 
     create_db_and_tables()
+    await init_category_competition()
     await indexer_service.start()
     try:
         yield

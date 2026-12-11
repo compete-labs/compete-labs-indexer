@@ -124,11 +124,7 @@ class Web3Indexer:
         """
         from app.databases.indexer_state import IndexerStateDatabases
 
-        addr = (
-            contract_address
-            or settings.competition_contract
-            or ""
-        )
+        addr = contract_address or settings.competition_contract or ""
         return await IndexerStateDatabases.get_or_create_indexer_state_id(
             contract_address=addr,
             chain_id=settings.chain_id,
@@ -207,8 +203,7 @@ class Web3Indexer:
         from app.databases.indexer_state import IndexerStateDatabases
 
         env_addr = (
-            settings.competition_contract
-            or settings.certificate_competition_contract
+            settings.competition_contract or settings.certificate_competition_contract
         )
         if env_addr and env_addr.strip():
             try:
@@ -218,13 +213,9 @@ class Web3Indexer:
                     chain_id=settings.chain_id,
                 )
             except Exception as e:
-                logger.warning(
-                    f"Failed to ensure env contract in indexer_state: {e}"
-                )
+                logger.warning(f"Failed to ensure env contract in indexer_state: {e}")
 
-        states = await IndexerStateDatabases.get_all_states(
-            chain_id=settings.chain_id
-        )
+        states = await IndexerStateDatabases.get_all_states(chain_id=settings.chain_id)
 
         abi = self._load_abi("CompetitionManager.json")
         if not abi:
@@ -245,9 +236,7 @@ class Web3Indexer:
                 topic_map[topic_no_0x] = event_name
                 topic_map[topic_with_0x] = event_name
 
-        existing_addresses = {
-            cfg["address"].lower() for cfg in self.contract_configs
-        }
+        existing_addresses = {cfg["address"].lower() for cfg in self.contract_configs}
 
         for state in states:
             if state is None:
@@ -339,9 +328,8 @@ class Web3Indexer:
                 contract_address=contract_addr, chain_id=settings.chain_id
             )
             if db_block is not None and db_block > 0:
-                if (
-                    (latest_block - db_block) > 50000
-                    and (settings.web3_start_block is None or settings.web3_start_block <= 0)
+                if (latest_block - db_block) > 50000 and (
+                    settings.web3_start_block is None or settings.web3_start_block <= 0
                 ):
                     logger.warning(
                         f"Stored last_scanned_block {db_block} for {name} ({contract_addr}) is too far behind latest block {latest_block} (>50000 blocks). Fast-forwarding to {latest_block - 2000}."
@@ -352,7 +340,9 @@ class Web3Indexer:
                     logger.info(
                         f"Restored last_scanned_block for {name} ({contract_addr}) from DB: {db_block}"
                     )
-            elif settings.web3_start_block is not None and settings.web3_start_block > 0:
+            elif (
+                settings.web3_start_block is not None and settings.web3_start_block > 0
+            ):
                 start_block = max(0, settings.web3_start_block - 1)
             else:
                 start_block = max(0, latest_block - 2000)
@@ -362,7 +352,7 @@ class Web3Indexer:
 
             self.last_scanned_blocks[contract_key] = start_block
 
-        batch_size = 2000
+        batch_size = max(1, settings.web3_log_batch_size)
         max_batches_per_cycle = 25
         batches_processed = 0
 
@@ -386,7 +376,9 @@ class Web3Indexer:
                     await self._process_log(cfg, log)
 
                 self.last_scanned_blocks[contract_key] = to_block
-                self.last_updated_at[contract_key] = datetime.now(timezone.utc).isoformat()
+                self.last_updated_at[contract_key] = datetime.now(
+                    timezone.utc
+                ).isoformat()
                 await IndexerStateDatabases.set_last_scanned_block(
                     contract_address=contract_addr,
                     last_scanned_block=to_block,
@@ -398,6 +390,20 @@ class Web3Indexer:
                     break
 
             except Exception as e:
+                msg = str(e)
+                if "too large" in msg.lower() or "-32062" in msg:
+                    if batch_size <= 1:
+                        logger.error(
+                            f"Block range of 1 block rejected by RPC for {name} "
+                            f"({address}); stopping this cycle. Check RPC limits."
+                        )
+                        break
+                    batch_size = max(1, batch_size // 2)
+                    logger.warning(
+                        f"Block range too large for {name} ({address}); "
+                        f"reducing batch size to {batch_size} and retrying."
+                    )
+                    continue
                 logger.error(
                     f"Error indexing {name} ({address}) from block {from_block} to {to_block}: {e}"
                 )
@@ -434,9 +440,7 @@ class Web3Indexer:
         )
         raw_block = log.get("blockNumber", 0)
         block_number = (
-            int(raw_block, 16)
-            if isinstance(raw_block, str)
-            else int(raw_block or 0)
+            int(raw_block, 16) if isinstance(raw_block, str) else int(raw_block or 0)
         )
 
         try:
@@ -820,65 +824,14 @@ class Web3Indexer:
             competition_id = str(args.get("competitionId") or "")
             uri = str(args.get("uri") or "")
 
-            # ── Resolve team_id via IPFS uri (ipfs://<CID>) ──────────────────
-            # URI example: ipfs://QmZhYcERutv3RBU57x2s1CgkHESpL6McmzZc6aWWZXyA2q
-            # CID extracted -> fetch via Kubo (_fetch_from_ipfs) -> JSON must contain team_id
-            # team_id from IPFS is ULID of team table, used as FK for certificate_participant_minted.team_id
-            # ── Resolve team_id: Prioritaskan on-chain args.get("teamId") (ULID dari smart contract) ──
-            onchain_team_id_arg = args.get("teamId")
-            onchain_team_id: Optional[str] = (
-                str(onchain_team_id_arg).strip()
-                if onchain_team_id_arg is not None
-                and str(onchain_team_id_arg).strip() != ""
+            raw_team_id_arg = args.get("teamId")
+            raw_team_id: Optional[str] = (
+                str(raw_team_id_arg).strip()
+                if raw_team_id_arg is not None
+                and str(raw_team_id_arg).strip() != ""
                 else None
             )
 
-            # Fallback jika on-chain teamId kosong: resolve via IPFS uri (ipfs://<CID>)
-            ipfs_team_id: Optional[str] = None
-            if not onchain_team_id and uri:
-                cid_raw = uri.strip()
-                if cid_raw.startswith("ipfs://"):
-                    cid_raw = cid_raw[7:]
-                cid_raw = cid_raw.split("/")[0].split("?")[0].strip()
-                if cid_raw:
-                    try:
-                        ipfs_data = await self._fetch_from_ipfs(cid_raw)
-                        if isinstance(ipfs_data, dict) and ipfs_data:
-                            candidate = (
-                                ipfs_data.get("team_id")
-                                or ipfs_data.get("teamId")
-                                or ipfs_data.get("teamID")
-                                or ipfs_data.get("team")
-                            )
-                            if candidate is None and isinstance(
-                                ipfs_data.get("data"), dict
-                            ):
-                                candidate = (
-                                    ipfs_data["data"].get("team_id")
-                                    or ipfs_data["data"].get("teamId")
-                                    or ipfs_data["data"].get("team")
-                                )
-
-                            # Jika candidate bertipe dict (misal {id: "...", name: "..."}), ekstrak ID-nya
-                            if isinstance(candidate, dict):
-                                candidate = (
-                                    candidate.get("id")
-                                    or candidate.get("team_id")
-                                    or candidate.get("teamId")
-                                )
-
-                            if candidate is not None and str(candidate).strip():
-                                ipfs_team_id = str(candidate).strip()
-                                logger.info(
-                                    f"Resolved team_id={ipfs_team_id} from IPFS uri={uri} (CID={cid_raw}) for CertificateParticipantMinted token_id={token_id}"
-                                )
-                    except Exception as e:
-                        logger.warning(
-                            f"Failed to fetch team_id from IPFS CID {cid_raw} (uri={uri}): {e}",
-                            exc_info=True,
-                        )
-
-            raw_team_id: Optional[str] = onchain_team_id or ipfs_team_id
             team_id_int: Optional[int] = None
             if raw_team_id and raw_team_id.isdigit():
                 try:
@@ -1319,7 +1272,11 @@ class Web3Indexer:
                 elif isinstance(competition, (tuple, list)):
                     competition = competition[0]
 
-                if indexer_state_id and getattr(competition, "indexer_state_id", None) != indexer_state_id:
+                if (
+                    indexer_state_id
+                    and getattr(competition, "indexer_state_id", None)
+                    != indexer_state_id
+                ):
                     competition.indexer_state_id = indexer_state_id
                     db.add(competition)
 
@@ -1329,7 +1286,9 @@ class Web3Indexer:
                     name = f"Team {secrets.token_hex(3).upper()}"
 
                 visibility = bool(ipfs_data.get("visibility", True))
-                requirement = str(ipfs_data.get("requirement") or ipfs_data.get("description") or "").strip()
+                requirement = str(
+                    ipfs_data.get("requirement") or ipfs_data.get("description") or ""
+                ).strip()
 
                 # Ambil data skills hanya dari array skills_team (description TIDAK diolah ke skills_team)
                 skills = ipfs_data.get("skills_team")
@@ -1367,7 +1326,9 @@ class Web3Indexer:
                     )
                     res_unlinked = await db.exec(stmt_unlinked_team)
                     existing_unlinked_team = res_unlinked.first()
-                    if existing_unlinked_team and isinstance(existing_unlinked_team, (tuple, list)):
+                    if existing_unlinked_team and isinstance(
+                        existing_unlinked_team, (tuple, list)
+                    ):
                         existing_unlinked_team = existing_unlinked_team[0]
 
                 if not existing_unlinked_team:
@@ -1387,7 +1348,9 @@ class Web3Indexer:
                     )
                     res_fallback = await db.exec(stmt_fallback_unlinked)
                     existing_unlinked_team = res_fallback.first()
-                    if existing_unlinked_team and isinstance(existing_unlinked_team, (tuple, list)):
+                    if existing_unlinked_team and isinstance(
+                        existing_unlinked_team, (tuple, list)
+                    ):
                         existing_unlinked_team = existing_unlinked_team[0]
 
                 if existing_unlinked_team:
@@ -1399,6 +1362,7 @@ class Web3Indexer:
                     # Ensure recomendation_team embedding is created if not exists
                     try:
                         from app.models.recomendation_team import RecomendationTeamModel
+
                         stmt_rec_check = select(RecomendationTeamModel).where(
                             RecomendationTeamModel.team_id == existing_unlinked_team.id
                         )
@@ -1411,7 +1375,9 @@ class Web3Indexer:
                             rec_content = f"team dengan team_id : {existing_unlinked_team.id} membutuhkan seseorang dengan skill : {skills_str}, dengan deskripsi : {requirement}"
                             rec_metadata = {"source": "dokumen_panjang.txt"}
 
-                            vector = await asyncio.to_thread(embeddings.embed_query, rec_content)
+                            vector = await asyncio.to_thread(
+                                embeddings.embed_query, rec_content
+                            )
                             db.add(
                                 RecomendationTeamModel(
                                     team_id=existing_unlinked_team.id,
@@ -1490,7 +1456,9 @@ class Web3Indexer:
                     rec_content = f"team dengan team_id : {team.id} membutuhkan seseorang dengan skill : {skills_str}, dengan deskripsi : {requirement}"
                     rec_metadata = {"source": "dokumen_panjang.txt"}
 
-                    vector = await asyncio.to_thread(embeddings.embed_query, rec_content)
+                    vector = await asyncio.to_thread(
+                        embeddings.embed_query, rec_content
+                    )
 
                     rec_team = RecomendationTeamModel(
                         team_id=team.id,
@@ -1627,10 +1595,15 @@ class Web3Indexer:
 
             ipfs_data = await self._fetch_from_ipfs(comp_cid) if comp_cid else {}
 
-            formation = str(ipfs_data.get("formation") or args.get("formation") or "")
-            format_ = str(ipfs_data.get("format") or args.get("format") or "")
+            formation = str(ipfs_data.get("formation") or "")
+            format_ = str(ipfs_data.get("format") or "")
             name = str(ipfs_data.get("name") or "")
-            category = str(ipfs_data.get("category") or "")
+            # category dari ipfs merupakan category_id (ULID dari category_competition)
+            raw_category = (
+                ipfs_data.get("category")
+                or ipfs_data.get("category_id")
+            )
+            category_id = str(raw_category).strip() if raw_category else None
             description = str(ipfs_data.get("description") or "")
             requirement = str(
                 ipfs_data.get("requirements") or ipfs_data.get("requirement") or ""
@@ -1665,8 +1638,7 @@ class Web3Indexer:
                 sched.get("resultAnnouncement") or sched.get("result_announcement")
             )
             pirze_certificate_claim = _parse_timestamp(
-                args.get("prizeCertificateClaim")
-                or sched.get("prizeCertificateClaim")
+                sched.get("prizeCertificateClaim")
                 or sched.get("prize_certificate_claim")
             )
 
@@ -1687,14 +1659,6 @@ class Web3Indexer:
                     continue
                 w_title = w.get("title") or w.get("category")
                 w_cert_cid = w.get("certificateCID")
-                if not w_title and w_cert_cid:
-                    w_cert_meta = await self._fetch_from_ipfs(str(w_cert_cid))
-                    if isinstance(w_cert_meta, dict):
-                        w_title = (
-                            w_cert_meta.get("title")
-                            or w_cert_meta.get("name")
-                            or w_cert_meta.get("category")
-                        )
                 winners.append(
                     {
                         "title": str(w_title or f"Winner #{i + 1}"),
@@ -1707,7 +1671,7 @@ class Web3Indexer:
                 wallet_address=wallet_address,
                 tx_hash=tx_hash,
                 name=name,
-                category=category,
+                category_id=category_id,
                 description=description,
                 requirement=requirement,
                 formation=formation,
@@ -1787,16 +1751,20 @@ class Web3Indexer:
                 )
                 print(f"     Competition CID:         {comp_cid}")
                 print(f"     Name:                    {ipfs_data.get('name')}")
-                print(f"     Category:                {ipfs_data.get('category')}")
+                raw_cat_print = (
+                    ipfs_data.get("category")
+                    or ipfs_data.get("category_id")
+                )
+                print(f"     Category (ID):           {raw_cat_print}")
                 print(f"     Description:             {ipfs_data.get('description')}")
                 print(
                     f"     Requirements:            {ipfs_data.get('requirements') or ipfs_data.get('requirement')}"
                 )
                 print(
-                    f"     Formation:               {ipfs_data.get('formation') or args.get('formation')}"
+                    f"     Formation:               {ipfs_data.get('formation')}"
                 )
                 print(
-                    f"     Format:                  {ipfs_data.get('format') or args.get('format')}"
+                    f"     Format:                  {ipfs_data.get('format')}"
                 )
                 print(f"     Schedule:")
                 print(
@@ -1815,7 +1783,7 @@ class Web3Indexer:
                     f"       Result Announcement:   {sched.get('resultAnnouncement') or sched.get('result_announcement')}"
                 )
                 print(
-                    f"       Prize Certificate Claim: {args.get('prizeCertificateClaim')}"
+                    f"       Prize Certificate Claim: {sched.get('prizeCertificateClaim') or sched.get('prize_certificate_claim')}"
                 )
                 print(f"     Certificate CID:         {args.get('certificateCID')}")
                 print(

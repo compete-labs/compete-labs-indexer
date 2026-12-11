@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     )
     from app.models.prize_deposited import PrizeDepositedModel
     from app.models.price_competition import PriceCompetitionModel
+    from app.models.category_competition import CategoryCompetitionModel
     from app.models.competition_fee_paid import CompetitionFeePaidModel
     from app.models.participant_winner import ParticipantWinnerModel
     from app.models.prize_distributed import PrizeDistributedModel
@@ -46,7 +47,6 @@ class CompetitionModel(SQLModel, table=True):
     id: str = Field(default_factory=generate_ulid, primary_key=True)
     tx_hash: str = Field(unique=True)
     name: str
-    category: str
     description: str
     requirement: str
     formation: str
@@ -78,6 +78,9 @@ class CompetitionModel(SQLModel, table=True):
     )
     price_competition_id: Optional[str] = Field(
         default=None, foreign_key="price_competition.id"
+    )
+    category_id: Optional[str] = Field(
+        default=None, foreign_key="category_competition.id"
     )
     competition_id: str
     indexer_state_id: Optional[str] = Field(
@@ -127,6 +130,19 @@ class CompetitionModel(SQLModel, table=True):
     price_competition: Optional["PriceCompetitionModel"] = Relationship(
         back_populates="competitions"
     )
+    category: Optional["CategoryCompetitionModel"] = Relationship(
+        back_populates="competitions"
+    )
+
+    @property
+    def category_competition(self) -> Optional["CategoryCompetitionModel"]:
+        return self.category
+
+    @category_competition.setter
+    def category_competition(
+        self, value: Optional["CategoryCompetitionModel"]
+    ):
+        self.category = value
     competition_fee_paid: Optional["CompetitionFeePaidModel"] = Relationship(
         back_populates="competition"
     )

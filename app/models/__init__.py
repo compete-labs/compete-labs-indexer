@@ -4,6 +4,7 @@ from .skill_description_user import SkillDescriptionUserModel
 from .social_media_user import SocialMediaUserModel
 from .organization import OrganizationModel
 from .competition import CompetitionModel
+from .category_competition import CategoryCompetitionModel
 from .prize_winner import PrizeWinnerModel
 from .team import TeamModel
 from .skills_team import SkillsTeamModel
@@ -42,6 +43,7 @@ __all__ = [
     "SocialMediaUserModel",
     "OrganizationModel",
     "CompetitionModel",
+    "CategoryCompetitionModel",
     "PrizeWinnerModel",
     "TeamModel",
     "SkillsTeamModel",
