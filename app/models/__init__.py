@@ -36,6 +36,7 @@ from .recomendation_team import RecomendationTeamModel
 from .competition_embedding import CompetitionEmbeddingModel
 from .competition_guidebook_embedding import CompetitionGuidebookEmbeddingModel
 from .history_chat import HistoryChatModel
+from .scoring_cache import ScoringCacheModel
 
 __all__ = [
     "UserModel",
@@ -74,4 +75,5 @@ __all__ = [
     "CompetitionEmbeddingModel",
     "CompetitionGuidebookEmbeddingModel",
     "HistoryChatModel",
+    "ScoringCacheModel",
 ]

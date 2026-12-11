@@ -7,6 +7,7 @@ from app.utils import generate_ulid
 
 if TYPE_CHECKING:
     from app.models.team import TeamModel
+    from app.models.scoring_cache import ScoringCacheModel
 
 
 class SubmissionProjectModel(SQLModel, table=True):
@@ -38,3 +39,7 @@ class SubmissionProjectModel(SQLModel, table=True):
     )
 
     team: Optional["TeamModel"] = Relationship(back_populates="submission_project")
+    scoring_cache: Optional["ScoringCacheModel"] = Relationship(
+        back_populates="submission_project",
+        sa_relationship_kwargs={"uselist": False},
+    )
