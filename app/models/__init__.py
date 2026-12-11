@@ -37,6 +37,9 @@ from .competition_embedding import CompetitionEmbeddingModel
 from .competition_guidebook_embedding import CompetitionGuidebookEmbeddingModel
 from .history_chat import HistoryChatModel
 from .scoring_cache import ScoringCacheModel
+from .case_submission import CaseSubmissionModel
+from .evaluation_criteria import EvaluationCriteriaModel
+from .rubric_level import RubricLevelModel
 
 __all__ = [
     "UserModel",
@@ -76,4 +79,7 @@ __all__ = [
     "CompetitionGuidebookEmbeddingModel",
     "HistoryChatModel",
     "ScoringCacheModel",
+    "CaseSubmissionModel",
+    "EvaluationCriteriaModel",
+    "RubricLevelModel",
 ]

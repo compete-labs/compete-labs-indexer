@@ -39,6 +39,8 @@ if TYPE_CHECKING:
     from app.models.competition_guidebook_embedding import (
         CompetitionGuidebookEmbeddingModel,
     )
+    from app.models.case_submission import CaseSubmissionModel
+    from app.models.evaluation_criteria import EvaluationCriteriaModel
 
 
 class CompetitionModel(SQLModel, table=True):
@@ -171,5 +173,11 @@ class CompetitionModel(SQLModel, table=True):
     ] = Relationship(
         back_populates="competition",
         sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+    )
+    case_submissions: List["CaseSubmissionModel"] = Relationship(
+        back_populates="competition"
+    )
+    evaluation_criterias: List["EvaluationCriteriaModel"] = Relationship(
+        back_populates="competition"
     )
 

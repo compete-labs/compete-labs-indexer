@@ -99,6 +99,67 @@ def _parse_timestamp(val: Any) -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _ai_scoring_debug_lines(ipfs_data: Dict[str, Any]) -> List[str]:
+    """Bentuk baris log untuk metadata AI scoring (cases & evaluationCriteria)."""
+    lines: List[str] = []
+
+    raw_cases = ipfs_data.get("cases")
+    cases = raw_cases if isinstance(raw_cases, list) else []
+    lines.append(f"AI Scoring Cases: {len(cases)}")
+    for index, item in enumerate(cases):
+        text = item.get("case") if isinstance(item, dict) else item
+        lines.append(f"  [{index}] {text}")
+
+    raw_criteria = ipfs_data.get("evaluationCriteria") or ipfs_data.get(
+        "evaluation_criteria"
+    )
+    criteria_list = raw_criteria if isinstance(raw_criteria, list) else []
+    lines.append(f"AI Scoring Evaluation Criteria: {len(criteria_list)}")
+    for index, item in enumerate(criteria_list):
+        if not isinstance(item, dict):
+            lines.append(f"  [{index}] {item}")
+            continue
+
+        name = item.get("criteria") or item.get("name")
+        weight = item.get("weight")
+        lines.append(f"  [{index}] criteria={name} weight={weight}")
+
+        rubric = (
+            item.get("rubricLevels")
+            or item.get("rubric_levels")
+            or item.get("rubric")
+            or []
+        )
+        level_items: List[tuple[int, Any]] = []
+        if isinstance(rubric, dict):
+            for key, value in rubric.items():
+                try:
+                    level_items.append((int(key), value))
+                except (TypeError, ValueError):
+                    continue
+        elif isinstance(rubric, list):
+            for level_index, value in enumerate(rubric):
+                if isinstance(value, dict):
+                    try:
+                        level_key = int(value.get("level", level_index))
+                    except (TypeError, ValueError):
+                        level_key = level_index
+                    level_items.append(
+                        (
+                            level_key,
+                            value.get("criteria") or value.get("description") or "",
+                        )
+                    )
+                else:
+                    level_items.append((level_index, value))
+
+        level_items.sort(key=lambda pair: pair[0])
+        for level_key, value in level_items:
+            lines.append(f"    level {level_key}: {value}")
+
+    return lines
+
+
 class Web3Indexer:
     def __init__(self):
         self.w3 = AsyncWeb3(AsyncHTTPProvider(settings.web3_rpc_url))
@@ -1703,6 +1764,8 @@ class Web3Indexer:
                 f"Successfully saved Competition to DB with ULID: {saved_comp.id} (competition_id: {saved_comp.competition_id}, tx: {tx_hash})"
             )
 
+            await self._save_ai_scoring_metadata(saved_comp.id, ipfs_data)
+
             if signature:
                 try:
                     from sqlalchemy import delete, func
@@ -1729,6 +1792,44 @@ class Web3Indexer:
         except Exception as e:
             logger.error(
                 f"Failed to save {event_name} event to DB (tx: {tx_hash}): {e}"
+            )
+
+    async def _save_ai_scoring_metadata(
+        self, competition_pk: str, ipfs_data: Dict[str, Any]
+    ) -> None:
+        """Simpan `cases` -> case_submission dan `evaluationCriteria` ->
+        evaluation_criteria + rubric_level untuk satu competition (PK ULID)."""
+        try:
+            from app.databases.case_submission import CaseSubmissionDatabases
+            from app.databases.evaluation_criteria import (
+                EvaluationCriteriaDatabases,
+            )
+
+            raw_cases = ipfs_data.get("cases")
+            cases = raw_cases if isinstance(raw_cases, list) else []
+
+            raw_criteria = ipfs_data.get("evaluationCriteria") or ipfs_data.get(
+                "evaluation_criteria"
+            )
+            evaluation_criteria = (
+                raw_criteria if isinstance(raw_criteria, list) else []
+            )
+
+            saved_cases = await CaseSubmissionDatabases.replace_cases(
+                competition_pk, cases
+            )
+            saved_criteria = await EvaluationCriteriaDatabases.replace_for_competition(
+                competition_pk, evaluation_criteria
+            )
+
+            logger.info(
+                f"Saved AI scoring metadata for competition {competition_pk}: "
+                f"{len(saved_cases)} case(s), {len(saved_criteria)} evaluation criteria"
+            )
+        except Exception as e:
+            logger.error(
+                f"Failed to save AI scoring metadata for competition "
+                f"{competition_pk}: {e}"
             )
 
     async def _print_event_details(
@@ -1798,6 +1899,8 @@ class Web3Indexer:
                     f"     Guidebook CID:           {ipfs_data.get('guideBookCID') or ipfs_data.get('guidebook_cid') or comp_cid}"
                 )
                 print(f"     Signature:               {args.get('signature')}")
+                for line in _ai_scoring_debug_lines(ipfs_data):
+                    print(f"     {line}")
 
             elif event_name == "CompetitionPaymentConfigured":
                 print(f"     Token Address:  {args.get('tokenAddress')}")
