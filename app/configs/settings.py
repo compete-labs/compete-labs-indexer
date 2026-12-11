@@ -33,8 +33,8 @@ class Settings(BaseSettings):
     stellar_contract_id: str | None = None
     stellar_rpc_urls: str = "https://soroban-testnet.stellar.org"
 
-    kubo_api_url: str = "http://localhost:5001/api/v0/version"
-    kubo_gateway_url: str = "http://localhost:8082"
+    # IPFS service base URL (fetch: /api/ipfs/<cid>, upload: /api/ipfs)
+    ipfs_base_url: str = "http://localhost:8003"
 
     frontend_base_url: str = "http://localhost:3000"
 

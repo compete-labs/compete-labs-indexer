@@ -203,18 +203,8 @@ class Web3Indexer:
         if cid in self._ipfs_cache:
             return self._ipfs_cache[cid]
 
-        candidates = []
-        raw_api = settings.kubo_api_url or "http://localhost:5001"
-        base_api = raw_api.split("/api/v0")[0].rstrip("/")
-        candidates.append(("POST", f"{base_api}/api/v0/cat?arg={cid}"))
-
-        if "kubo" in base_api:
-            candidates.append(("POST", f"http://localhost:5001/api/v0/cat?arg={cid}"))
-
-        gw_url = (settings.kubo_gateway_url or "http://localhost:8082").rstrip("/")
-        candidates.append(("GET", f"{gw_url}/ipfs/{cid}"))
-        if "localhost" not in gw_url:
-            candidates.append(("GET", f"http://localhost:8082/ipfs/{cid}"))
+        ipfs_base = (settings.ipfs_base_url or "http://localhost:8003").rstrip("/")
+        candidates = [("GET", f"{ipfs_base}/api/ipfs/{cid}")]
 
         unique_candidates = []
         seen = set()
