@@ -30,6 +30,7 @@ from .certificate_participant_winner_minted import (
     CertificateParticipantWinnerMintedModel,
 )
 from .submission_project import SubmissionProjectModel
+from .draft_submission_project import DraftSubmissionProjectModel
 from .indexer_state import IndexerStateModel
 from .recomendation_team import RecomendationTeamModel
 from .competition_embedding import CompetitionEmbeddingModel
@@ -67,6 +68,7 @@ __all__ = [
     "CertificateParticipantMintedModel",
     "CertificateParticipantWinnerMintedModel",
     "SubmissionProjectModel",
+    "DraftSubmissionProjectModel",
     "IndexerStateModel",
     "RecomendationTeamModel",
     "CompetitionEmbeddingModel",

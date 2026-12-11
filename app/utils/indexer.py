@@ -1378,14 +1378,18 @@ class Web3Indexer:
                             vector = await asyncio.to_thread(
                                 embeddings.embed_query, rec_content
                             )
-                            db.add(
-                                RecomendationTeamModel(
-                                    team_id=existing_unlinked_team.id,
-                                    content=rec_content,
-                                    embedding=vector,
-                                    metadata_=rec_metadata,
+                            # Savepoint: if the vector insert fails, only this
+                            # block rolls back and the session stays usable.
+                            async with db.begin_nested():
+                                db.add(
+                                    RecomendationTeamModel(
+                                        team_id=existing_unlinked_team.id,
+                                        content=rec_content,
+                                        embedding=vector,
+                                        metadata_=rec_metadata,
+                                    )
                                 )
-                            )
+                                await db.flush()
                             await db.commit()
                             logger.info(
                                 f"Created recomendation_team for existing unlinked team_id={existing_unlinked_team.id}"
@@ -1466,7 +1470,11 @@ class Web3Indexer:
                         embedding=vector,
                         metadata_=rec_metadata,
                     )
-                    db.add(rec_team)
+                    # Savepoint so a failed vector insert does not poison the
+                    # outer transaction (team/role/skill rows below).
+                    async with db.begin_nested():
+                        db.add(rec_team)
+                        await db.flush()
                     logger.info(
                         f"Generated embedding and created recomendation_team for team_id={team.id}"
                     )

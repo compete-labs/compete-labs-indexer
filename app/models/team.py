@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from app.models.team_role import TeamRoleModel
     from app.models.request_join import RequestJoinModel
     from app.models.submission_project import SubmissionProjectModel
+    from app.models.draft_submission_project import DraftSubmissionProjectModel
     from app.models.signature_certificate_participant import (
         SignatureCertificateParticipantModel,
     )
@@ -70,6 +71,9 @@ class TeamModel(SQLModel, table=True):
     team_roles: List["TeamRoleModel"] = Relationship(back_populates="team")
     submission_project: Optional["SubmissionProjectModel"] = Relationship(
         back_populates="team"
+    )
+    draft_submission_project: Optional["DraftSubmissionProjectModel"] = (
+        Relationship(back_populates="team")
     )
     signature_certificate_participants: List["SignatureCertificateParticipantModel"] = (
         Relationship(back_populates="team")

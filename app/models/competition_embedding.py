@@ -5,23 +5,7 @@ from sqlalchemy import Column, DateTime, Text, ForeignKeyConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.sql import func
 from app.utils import generate_ulid
-
-try:
-    from pgvector.sqlalchemy import Vector
-except ImportError:
-    from sqlalchemy.types import UserDefinedType
-
-    class Vector(UserDefinedType):
-        cache_ok = True
-
-        def __init__(self, dim=None):
-            super().__init__()
-            self.dim = dim
-
-        def get_col_spec(self, **kw):
-            if self.dim is None:
-                return "VECTOR"
-            return f"VECTOR({self.dim})"
+from app.models.vector_type import Vector
 
 
 if TYPE_CHECKING:
