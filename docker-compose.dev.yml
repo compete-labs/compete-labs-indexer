@@ -1,59 +1,104 @@
-version: '3.8'
+# Development stack for compete.labs-indexer: Postgres (pgvector) + main.py
+# with source bind-mounted and uvicorn auto-reload.
+#
+#   docker compose -f docker-compose.dev.yml up --build
+#
+# IPFS is expected on the host (see docker-compose.yml). Override when needed:
+#   INDEXER_IPFS_BASE_URL=http://host.docker.internal:8003 docker compose -f docker-compose.dev.yml up
+
+name: compete-labs-indexer-dev
 
 services:
-  # Indexer API — port customizable via .env PORT / HOST or CLI --port/--host
-  # Example: PORT=9000 docker compose -f docker-compose.dev.yml up
-  indexer-api:
-    image: python:3.11-slim
-    container_name: cobalt_protocol_indexer_api_dev
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: compete-labs-indexer-postgres-dev
     restart: unless-stopped
-    env_file: .env
     environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-1234567890}
+      POSTGRES_DB: ${POSTGRES_DB:-compete-labs}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      default:
+        aliases:
+          - postgres
+
+  indexer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: localhost/compete-labs-indexer:local
+    container_name: compete-labs-indexer-dev
+    restart: unless-stopped
+    init: true
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-dev}
+      APP_NAME: ${APP_NAME:-Kelola Limbah API}
+      DEBUG: ${DEBUG:-true}
       HOST: ${HOST:-0.0.0.0}
       PORT: ${PORT:-8000}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-1234567890}@postgres:5432/${POSTGRES_DB:-compete-labs}
+      IPFS_BASE_URL: ${INDEXER_IPFS_BASE_URL:-http://host.docker.internal:8003}
+      COMPETITION_CONTRACT: ${COMPETITION_CONTRACT:-}
+      CHAIN_ID: ${CHAIN_ID:-11142220}
+      WEB3_RPC_URL: ${WEB3_RPC_URL:-https://rpc.ankr.com/celo_sepolia}
+      WEB3_POLL_INTERVAL: ${WEB3_POLL_INTERVAL:-5}
+      STELLAR_SECRET_KEY: ${STELLAR_SECRET_KEY:-}
+      STELLAR_CONTRACT_ID: ${STELLAR_CONTRACT_ID:-}
+      STELLAR_RPC_URLS: ${STELLAR_RPC_URLS:-https://soroban-testnet.stellar.org}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:3000}
+      CHUTES_API_KEY: ${CHUTES_API_KEY:-}
+      REC4LL_BASE_URL: ${REC4LL_BASE_URL:-}
+      REC4LL_DB_ID: ${REC4LL_DB_ID:-}
+      REC4LL_API_KEY: ${REC4LL_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command:
+      [
+        "python",
+        "main.py",
+        "--host",
+        "${HOST:-0.0.0.0}",
+        "--port",
+        "${PORT:-8000}",
+        "--reload",
+      ]
     ports:
+      # Host and container port follow PORT from .env / shell.
       - "${PORT:-8000}:${PORT:-8000}"
     volumes:
       - .:/app
-    working_dir: /app
+      - model_dev_cache:/root/.cache
     depends_on:
-      kubo:
+      postgres:
         condition: service_healthy
-    command: >
-      bash -c "pip install -r requirements.txt && python main.py --host 0.0.0.0 --port $${PORT:-8000} --reload"
-    networks:
-      default:
-        aliases:
-          - indexer-api
-
-  kubo:
-    image: ipfs/kubo:latest
-    container_name: cobalt_protocol_kubo_dev
-    restart: unless-stopped
-    ports:
-      - "${KUBO_SWARM_PORT:-4001}:4001"
-      # Bind API to localhost only on the host machine to allow Web UI access safely
-      - "${KUBO_API_PORT:-5001}:5001"
-      - "${KUBO_GATEWAY_PORT:-8081}:8080"
-    environment:
-      IPFS_PROFILE: server
-    volumes:
-      - kubo_dev_data:/data/ipfs:U
-      - kubo_dev_export:/export:U
-      - ./kubo-init.sh:/container-init.d/01-bind-api.sh:ro
-    networks:
-      default:
-        aliases:
-          - kubo
     healthcheck:
-      test: ["CMD", "ipfs", "id"]
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://localhost:${PORT:-8000}/ || exit 1",
+        ]
       interval: 5s
-      timeout: 3s
-      retries: 5
-      start_period: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    networks:
+      default:
+        aliases:
+          - indexer
 
 volumes:
-  kubo_dev_data:
-  kubo_dev_export:
-
-
+  postgres_dev_data:
+  model_dev_cache:
