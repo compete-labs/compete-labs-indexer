@@ -4,6 +4,13 @@ from typing import Optional, Union
 import ulid
 
 
+def _ulid_from_timestamp(timestamp) -> str:
+    """Build a ULID from a timestamp across python-ulid 1.x and 2.x."""
+    if hasattr(ulid, "from_timestamp"):
+        return str(ulid.from_timestamp(timestamp))
+    return str(ulid.ULID.from_timestamp(timestamp))
+
+
 def generate_ulid(
     timestamp: Optional[
         Union[int, float, str, bytes, bytearray, memoryview, datetime]
@@ -11,4 +18,4 @@ def generate_ulid(
 ) -> str:
     if timestamp is None:
         timestamp = time.time()
-    return str(ulid.from_timestamp(timestamp))
+    return _ulid_from_timestamp(timestamp)
